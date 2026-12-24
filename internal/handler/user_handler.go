@@ -138,7 +138,9 @@ func (h *UserHandler) GetAFKUsers(c echo.Context) error {
 	})
 }
 
-// tes fitur pajak bulanan
+// auto run fitur pajak bulanan
+
+/*
 func (h *UserHandler) TriggerMonthlyTax(c echo.Context) error {
 	processed, totalTax, err := h.Service.ProcessMonthlyTax(c.Request().Context())
 	if err != nil {
@@ -152,3 +154,4 @@ func (h *UserHandler) TriggerMonthlyTax(c echo.Context) error {
 		"total_tax_collected": totalTax,
 	})
 }
+*/

@@ -80,7 +80,8 @@ func main() {
 		g.POST("/daily/:userId", userHandler.ClaimDaily)
 		g.GET("/users/afk", userHandler.GetAFKUsers)
 
-		g.POST("/tax/test-run", userHandler.TriggerMonthlyTax)
+		// untuk keadaan darurat
+		// g.POST("/tax/run", userHandler.TriggerMonthlyTax)
 	}
 
 	startDailyScheduler(statsRepo)
