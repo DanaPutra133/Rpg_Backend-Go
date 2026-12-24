@@ -130,6 +130,7 @@ func main() {
 
 		// untuk keadaan darurat
 		// g.POST("/tax/run", userHandler.TriggerMonthlyTax)
+		g.POST("/money/normalize", userHandler.NormalizeMoney)
 	}
 
 	startDailyScheduler(statsRepo)

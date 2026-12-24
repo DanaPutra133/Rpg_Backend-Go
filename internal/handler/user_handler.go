@@ -155,3 +155,25 @@ func (h *UserHandler) TriggerMonthlyTax(c echo.Context) error {
 	})
 }
 */
+
+func (h *UserHandler) NormalizeMoney(c echo.Context) error {
+	const (
+		threshold   = 1e12        // Di atas 1 Triliun dianggap tidak wajar
+		targetMoney = 100_000_000 // Turunkan ke 100 Juta
+	)
+
+	count, err := h.Service.NormalizeExtremeMoney(c.Request().Context(), threshold, targetMoney)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]interface{}{
+			"status":  false,
+			"message": err.Error(),
+		})
+	}
+
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"status":           true,
+		"users_normalized": count,
+		"reset_to":         targetMoney,
+		"threshold":        threshold,
+	})
+}
