@@ -100,7 +100,7 @@ func (r *UserRepository) SaveUser(ctx context.Context, userID string, data map[s
 
 // GetAllUsers untuk Leaderboard
 func (r *UserRepository) GetAllUsers(ctx context.Context) ([]map[string]interface{}, error) {
-	rows, err := r.DB.QueryContext(ctx, "SELECT data FROM users")
+	rows, err := r.DB.QueryContext(ctx, "SELECT id, data FROM users")
 	if err != nil {
 		return nil, err
 	}
@@ -108,13 +108,17 @@ func (r *UserRepository) GetAllUsers(ctx context.Context) ([]map[string]interfac
 
 	var users []map[string]interface{}
 	for rows.Next() {
-		var dataStr string
-		if err := rows.Scan(&dataStr); err != nil {
+		var id, dataStr string
+		if err := rows.Scan(&id, &dataStr); err != nil {
 			continue
 		}
 		var u map[string]interface{}
-		json.Unmarshal([]byte(dataStr), &u)
-		users = append(users, u)
+		if err := json.Unmarshal([]byte(dataStr), &u); err == nil {
+			if _, ok := u["id"]; !ok || u["id"] == "" {
+				u["id"] = id
+			}
+			users = append(users, u)
+		}
 	}
 	return users, nil
 }

@@ -137,3 +137,18 @@ func (h *UserHandler) GetAFKUsers(c echo.Context) error {
 		"data":   map[string]interface{}{"users": afkUsers},
 	})
 }
+
+// tes fitur pajak bulanan
+func (h *UserHandler) TriggerMonthlyTax(c echo.Context) error {
+	processed, totalTax, err := h.Service.ProcessMonthlyTax(c.Request().Context())
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]interface{}{
+			"status": false, "message": err.Error(),
+		})
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"status":              true,
+		"users_taxed":         processed,
+		"total_tax_collected": totalTax,
+	})
+}

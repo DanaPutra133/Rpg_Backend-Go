@@ -5,6 +5,7 @@ import (
 	"Berpg/internal/middleware"
 	"Berpg/internal/repository"
 	"Berpg/internal/service"
+	"context"
 	"database/sql"
 	"log/slog"
 	"os"
@@ -78,9 +79,12 @@ func main() {
 		g.GET("/stats", userHandler.GetStats)
 		g.POST("/daily/:userId", userHandler.ClaimDaily)
 		g.GET("/users/afk", userHandler.GetAFKUsers)
+
+		g.POST("/tax/test-run", userHandler.TriggerMonthlyTax)
 	}
 
 	startDailyScheduler(statsRepo)
+	startMonthlyTaxScheduler(userService)
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "3902" // Fallback kalau di .env kosong, tapi default ini untuk server saya sendiri
@@ -104,6 +108,38 @@ func startDailyScheduler(statsRepo *repository.StatsRepository) {
 			} else {
 				slog.Info("Traffic Stats berhasil dikosongkan.")
 			}
+		}
+	}()
+}
+
+// Scheduler Pajak Bulanan: jalan setiap tanggal 1 pukul 04:00 pagi
+func startMonthlyTaxScheduler(userService *service.UserService) {
+	go func() {
+		for {
+			now := time.Now()
+
+			// Target: tanggal 1 bulan ini jam 04:00:00
+			nextRun := time.Date(now.Year(), now.Month(), 1, 4, 0, 0, 0, now.Location())
+
+			if !now.Before(nextRun) {
+				nextRun = nextRun.AddDate(0, 1, 0)
+			}
+
+			duration := nextRun.Sub(now)
+			slog.Info("Scheduler pajak bulanan aktif", "next_run", nextRun.Format("2006-01-02 15:04:05"), "in", duration.String())
+
+			time.Sleep(duration)
+
+			slog.Info("Memulai proses pemotongan pajak bulanan...")
+			processed, totalTax, err := userService.ProcessMonthlyTax(context.Background())
+			if err != nil {
+				slog.Error("Gagal memproses pajak bulanan", "err", err)
+			} else {
+				slog.Info("Pajak bulanan selesai", "users_taxed", processed, "total_tax_collected", totalTax)
+			}
+
+			// Jeda 1 menit agar tidak ter-trigger ulang di detik yang sama
+			time.Sleep(1 * time.Minute)
 		}
 	}()
 }
