@@ -139,7 +139,6 @@ func (h *UserHandler) GetAFKUsers(c echo.Context) error {
 }
 
 // auto run fitur pajak bulanan
-
 /*
 func (h *UserHandler) TriggerMonthlyTax(c echo.Context) error {
 	processed, totalTax, err := h.Service.ProcessMonthlyTax(c.Request().Context())
@@ -155,6 +154,8 @@ func (h *UserHandler) TriggerMonthlyTax(c echo.Context) error {
 	})
 }
 */
+
+// normalisasi uang user yang terlalu besar (lebih dari 1 Triliun) ke 100 Juta
 
 func (h *UserHandler) NormalizeMoney(c echo.Context) error {
 	const (

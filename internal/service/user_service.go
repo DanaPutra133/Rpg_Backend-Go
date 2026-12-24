@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 )
@@ -337,7 +338,7 @@ func (s *UserService) ProcessMonthlyTax(ctx context.Context) (processed int, tot
 		}
 
 		money := getFloat(u, "money")
-		tax := hitungPajakProgresif(money)
+		tax := math.Round(hitungPajakProgresif(money))
 		count := int(getFloat(u, "pajakCount"))
 
 		// KASUS 1: Bebas pajak (money <= 1 Miliar)
@@ -358,7 +359,7 @@ func (s *UserService) ProcessMonthlyTax(ctx context.Context) (processed int, tot
 		}
 
 		// KASUS 2: Kena pajak (money > 1 Miliar)
-		newMoney := money - tax
+		newMoney := math.Floor(money - tax)
 		if newMoney < 0 {
 			newMoney = 0
 		}
