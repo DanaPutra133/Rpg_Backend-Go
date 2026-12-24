@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -64,6 +65,10 @@ func (r *UserRepository) GetUser(ctx context.Context, userID string) (map[string
 
 // SaveUser menyimpan data
 func (r *UserRepository) SaveUser(ctx context.Context, userID string, data map[string]interface{}) error {
+	if m, ok := data["money"].(float64); ok {
+		data["money"] = math.Floor(m) //  math.Round(m) opsi 2
+	}
+
 	dataBytes, _ := json.Marshal(data)
 	dataStr := string(dataBytes)
 

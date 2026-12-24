@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 )
@@ -260,6 +261,8 @@ func hitungPajakProgresif(money float64) float64 {
 		tier2 = 1e11 // 100 Miliar
 		tier3 = 1e12 // 1 Triliun
 		tier4 = 1e15 // 1 Kuadriliun
+		tier5 = 1e18 // 1 Kuaintiliun
+		tier6 = 1e21 // 1 Sekstiliun
 	)
 
 	if money <= tier1 {
@@ -268,6 +271,16 @@ func hitungPajakProgresif(money float64) float64 {
 
 	var tax float64
 
+	//tier >1 Sekstiliun (40%)
+	if money > tier6 {
+		tax += (money - tier6) * 0.40
+		money = tier6
+	}
+	// Tier > 1 Kuintiliun (30%)
+	if money > tier5 {
+		tax += (money - tier5) * 0.30
+		money = tier5
+	}
 	// Tier > 1 Kuadriliun (20%)
 	if money > tier4 {
 		tax += (money - tier4) * 0.20
@@ -325,7 +338,7 @@ func (s *UserService) ProcessMonthlyTax(ctx context.Context) (processed int, tot
 		}
 
 		money := getFloat(u, "money")
-		tax := hitungPajakProgresif(money)
+		tax := math.Round(hitungPajakProgresif(money))
 		count := int(getFloat(u, "pajakCount"))
 
 		// KASUS 1: Bebas pajak (money <= 1 Miliar)
@@ -346,7 +359,7 @@ func (s *UserService) ProcessMonthlyTax(ctx context.Context) (processed int, tot
 		}
 
 		// KASUS 2: Kena pajak (money > 1 Miliar)
-		newMoney := money - tax
+		newMoney := math.Floor(money - tax)
 		if newMoney < 0 {
 			newMoney = 0
 		}
@@ -370,4 +383,31 @@ func (s *UserService) ProcessMonthlyTax(ctx context.Context) (processed int, tot
 	}
 
 	return processed, totalTax, nil
+}
+
+// normalisasi nilai money gak wajar
+
+func (s *UserService) NormalizeExtremeMoney(ctx context.Context, threshold, targetMoney float64) (normalized int, err error) {
+	users, err := s.Repo.GetAllUsers(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	for _, u := range users {
+		userID, ok := u["id"].(string)
+		if !ok || userID == "" {
+			continue
+		}
+
+		money := getFloat(u, "money")
+		if money > threshold {
+			u["money"] = targetMoney
+			if err := s.Repo.SaveUser(ctx, userID, u); err != nil {
+				continue
+			}
+			normalized++
+		}
+	}
+
+	return normalized, nil
 }
