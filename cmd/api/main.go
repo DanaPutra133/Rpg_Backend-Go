@@ -7,8 +7,12 @@ import (
 	"Berpg/internal/service"
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 	_ "time/tzdata"
 
@@ -18,6 +22,41 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/redis/go-redis/v9"
 )
+
+var startTime = time.Now()
+
+func getServerUptime() string {
+	data, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return "unknown"
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 {
+		return "unknown"
+	}
+	seconds, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return "unknown"
+	}
+	d := time.Duration(seconds) * time.Second
+	days := int(d.Hours()) / 24
+	hours := int(d.Hours()) % 24
+	mins := int(d.Minutes()) % 60
+	return fmt.Sprintf("%dd %dh %dm", days, hours, mins)
+}
+
+func getCPUTemp() string {
+	data, err := os.ReadFile("/sys/class/thermal/thermal_zone0/temp")
+	if err != nil {
+		return "N/A"
+	}
+	raw := strings.TrimSpace(string(data))
+	val, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return "N/A"
+	}
+	return fmt.Sprintf("%.1f°C", val/1000.0)
+}
 
 func init() {
 	// Load .env file
@@ -65,9 +104,18 @@ func main() {
 	e := echo.New()
 	e.Use(echoMiddleware.Logger())
 	e.Use(echoMiddleware.Recover())
+	// root untuk cek server
+	e.GET("/", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]interface{}{
+			"status":        true,
+			"service":       "Berpg API",
+			"app_uptime":    time.Since(startTime).Truncate(time.Second).String(),
+			"server_uptime": getServerUptime(),
+			"cpu_temp":      getCPUTemp(),
+		})
+	})
 
 	//Routes global nya di atur ke /api/features/rpg
-
 	g := e.Group("/api/features/rpg")
 	g.Use(middleware.TrafficLogger(statsRepo))
 	g.Use(middleware.AuthMiddleware())
