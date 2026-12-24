@@ -307,6 +307,10 @@ func GetDefaultUserMap() map[string]interface{} {
 		"afkReason":         "",
 		"antispam":          0.0,
 		"antispamlastclaim": 0.0,
+		// Tambahan Pajak Progresif
+		"pajakDone":  false,
+		"pajakCount": 0.0, // pakai float64 biar konsisten dengan JSON Go
+		"pajakBadge": "",
 
 		// --- Materials & Tools ---
 		"kayu":                 0.0,

@@ -5,9 +5,14 @@ import (
 	"Berpg/internal/middleware"
 	"Berpg/internal/repository"
 	"Berpg/internal/service"
+	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 	_ "time/tzdata"
 
@@ -17,6 +22,41 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/redis/go-redis/v9"
 )
+
+var startTime = time.Now()
+
+func getServerUptime() string {
+	data, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return "unknown"
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 {
+		return "unknown"
+	}
+	seconds, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return "unknown"
+	}
+	d := time.Duration(seconds) * time.Second
+	days := int(d.Hours()) / 24
+	hours := int(d.Hours()) % 24
+	mins := int(d.Minutes()) % 60
+	return fmt.Sprintf("%dd %dh %dm", days, hours, mins)
+}
+
+func getCPUTemp() string {
+	data, err := os.ReadFile("/sys/class/thermal/thermal_zone0/temp")
+	if err != nil {
+		return "N/A"
+	}
+	raw := strings.TrimSpace(string(data))
+	val, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return "N/A"
+	}
+	return fmt.Sprintf("%.1f°C", val/1000.0)
+}
 
 func init() {
 	// Load .env file
@@ -64,9 +104,18 @@ func main() {
 	e := echo.New()
 	e.Use(echoMiddleware.Logger())
 	e.Use(echoMiddleware.Recover())
+	// root untuk cek server
+	e.GET("/", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]interface{}{
+			"status":        true,
+			"service":       "Berpg API",
+			"app_uptime":    time.Since(startTime).Truncate(time.Second).String(),
+			"server_uptime": getServerUptime(),
+			"cpu_temp":      getCPUTemp(),
+		})
+	})
 
 	//Routes global nya di atur ke /api/features/rpg
-
 	g := e.Group("/api/features/rpg")
 	g.Use(middleware.TrafficLogger(statsRepo))
 	g.Use(middleware.AuthMiddleware())
@@ -78,9 +127,13 @@ func main() {
 		g.GET("/stats", userHandler.GetStats)
 		g.POST("/daily/:userId", userHandler.ClaimDaily)
 		g.GET("/users/afk", userHandler.GetAFKUsers)
+
+		// untuk keadaan darurat
+		// g.POST("/tax/run", userHandler.TriggerMonthlyTax)
 	}
 
 	startDailyScheduler(statsRepo)
+	startMonthlyTaxScheduler(userService)
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "3902" // Fallback kalau di .env kosong, tapi default ini untuk server saya sendiri
@@ -104,6 +157,38 @@ func startDailyScheduler(statsRepo *repository.StatsRepository) {
 			} else {
 				slog.Info("Traffic Stats berhasil dikosongkan.")
 			}
+		}
+	}()
+}
+
+// Scheduler Pajak Bulanan: jalan setiap tanggal 1 pukul 04:00 pagi
+func startMonthlyTaxScheduler(userService *service.UserService) {
+	go func() {
+		for {
+			now := time.Now()
+
+			// Target: tanggal 1 bulan ini jam 04:00:00
+			nextRun := time.Date(now.Year(), now.Month(), 1, 4, 0, 0, 0, now.Location())
+
+			if !now.Before(nextRun) {
+				nextRun = nextRun.AddDate(0, 1, 0)
+			}
+
+			duration := nextRun.Sub(now)
+			slog.Info("Scheduler pajak bulanan aktif", "next_run", nextRun.Format("2006-01-02 15:04:05"), "in", duration.String())
+
+			time.Sleep(duration)
+
+			slog.Info("Memulai proses pemotongan pajak bulanan...")
+			processed, totalTax, err := userService.ProcessMonthlyTax(context.Background())
+			if err != nil {
+				slog.Error("Gagal memproses pajak bulanan", "err", err)
+			} else {
+				slog.Info("Pajak bulanan selesai", "users_taxed", processed, "total_tax_collected", totalTax)
+			}
+
+			// Jeda 1 menit agar tidak ter-trigger ulang di detik yang sama
+			time.Sleep(1 * time.Minute)
 		}
 	}()
 }

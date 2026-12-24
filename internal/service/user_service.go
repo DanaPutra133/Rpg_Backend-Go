@@ -252,3 +252,122 @@ func (s *UserService) GetLeaderboard(ctx context.Context, lbType string, limit i
 func (s *UserService) GetAFKUsers(ctx context.Context) (map[string]interface{}, error) {
 	return s.Repo.GetAFKUsers(ctx)
 }
+
+// hitungPajakProgresif menghitung potongan pajak hanya dari selisih di atas tiap ambang batas
+func hitungPajakProgresif(money float64) float64 {
+	const (
+		tier1 = 1e9  // 1 Miliar
+		tier2 = 1e11 // 100 Miliar
+		tier3 = 1e12 // 1 Triliun
+		tier4 = 1e15 // 1 Kuadriliun
+	)
+
+	if money <= tier1 {
+		return 0
+	}
+
+	var tax float64
+
+	// Tier > 1 Kuadriliun (20%)
+	if money > tier4 {
+		tax += (money - tier4) * 0.20
+		money = tier4
+	}
+	// Tier > 1 Triliun – 1 Kuadriliun (10%)
+	if money > tier3 {
+		tax += (money - tier3) * 0.10
+		money = tier3
+	}
+	// Tier > 100 Miliar – 1 Triliun (5%)
+	if money > tier2 {
+		tax += (money - tier2) * 0.05
+		money = tier2
+	}
+	// Tier > 1 Miliar – 100 Miliar (2%)
+	if money > tier1 {
+		tax += (money - tier1) * 0.02
+	}
+
+	return tax
+}
+
+// getPajakBadge menentukan badge berdasarkan total bulan membayar pajak
+func getPajakBadge(count int) string {
+	switch {
+	case count <= 0:
+		return ""
+	case count == 1:
+		return "Sultan pajak"
+	case count == 2:
+		return "Sultan pajak 2"
+	case count == 3:
+		return "Sultan pajak 3"
+	case count == 4:
+		return "Sultan pajak 4"
+	case count == 5:
+		return "Sultan Donatur"
+	default:
+		return "Mahasultan Donatur" // > 5 bulan mentok di sini
+	}
+}
+
+// ProcessMonthlyTax dijalankan setiap tanggal 1 jam 04:00 pagi
+func (s *UserService) ProcessMonthlyTax(ctx context.Context) (processed int, totalTax float64, err error) {
+	users, err := s.Repo.GetAllUsers(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	for _, u := range users {
+		userID, ok := u["id"].(string)
+		if !ok || userID == "" {
+			continue
+		}
+
+		money := getFloat(u, "money")
+		tax := hitungPajakProgresif(money)
+		count := int(getFloat(u, "pajakCount"))
+
+		// KASUS 1: Bebas pajak (money <= 1 Miliar)
+		if tax <= 0 {
+			done, _ := u["pajakDone"].(bool)
+
+			// Hanya simpan ke DB jika perlu turun tingkat atau reset flag pajakDone
+			if count > 0 || done {
+				if count > 0 {
+					count-- // Turun 1 tingkat ketika gak bayar pajak dibulan berikut nya
+				}
+				u["pajakDone"] = false
+				u["pajakCount"] = float64(count)
+				u["pajakBadge"] = getPajakBadge(count)
+				_ = s.Repo.SaveUser(ctx, userID, u)
+			}
+			continue
+		}
+
+		// KASUS 2: Kena pajak (money > 1 Miliar)
+		newMoney := money - tax
+		if newMoney < 0 {
+			newMoney = 0
+		}
+
+		count++
+		if count > 6 {
+			count = 6 // Cap di 6 supaya 1x bolos langsung turun ke 5 (Sultan Donatur)
+		}
+
+		u["money"] = newMoney
+		u["pajakDone"] = true
+		u["pajakCount"] = float64(count)
+		u["pajakBadge"] = getPajakBadge(count)
+
+		if err := s.Repo.SaveUser(ctx, userID, u); err != nil {
+			continue
+		}
+
+		processed++
+		totalTax += tax
+	}
+
+	return processed, totalTax, nil
+}
